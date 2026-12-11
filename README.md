@@ -14,7 +14,7 @@ The camera, the service worker and installing all need `https` or `localhost`.
 
 ## Deploy
 
-Morsel is published with GitHub Pages from `github.com/non-creative/nutriscan` at `https://non-creative.github.io/nutriscan/`. Pushing to `main` publishes:
+Morsel is published with GitHub Pages from `github.com/non-creative/nutriscan` and is live at `https://nikhilkunnath.online/morsel/` (the account's custom domain; `non-creative.github.io` redirects there). Pushing to `main` publishes:
 
 ```bash
 bash tests/run_all.sh && git add -A && git commit -m "Describe the change" && git push
@@ -64,7 +64,7 @@ You can set it up in two ways, in **Settings → AI**:
    ```bash
    supabase link --project-ref <your-project-ref>
    supabase secrets set MORSEL_GEMINI_API_KEY=AIza...
-   supabase secrets set MORSEL_ALLOWED_ORIGIN=https://your-site.example   # optional
+   supabase secrets set MORSEL_ALLOWED_ORIGIN=https://nikhilkunnath.online   # optional: the site the app runs on
    supabase functions deploy morsel-gemini
    ```
 

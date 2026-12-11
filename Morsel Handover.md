@@ -11,14 +11,14 @@ To continue in a new chat, zip and attach the whole `Morsel` folder plus this fi
 ## Where the code lives and how it is published
 
 - **Source of truth:** the git repo `~/Downloads/Projects/Nutriscan/nutriscan.github.io`, remote `https://github.com/non-creative/nutriscan.git`. The repo was renamed from `nutriscan.github.io` to `nutriscan` on GitHub; the local folder keeps the old name.
-- **Live app:** GitHub Pages at `https://non-creative.github.io/nutriscan/` (no custom domain known). Browser data belongs to `non-creative.github.io`, so it survives repo renames; renaming the repo to `morsel` later only means re-adding the home-screen app.
+- **Live app:** `https://nikhilkunnath.online/morsel/` (checked 11 Dec 2026). GitHub Pages serves the `non-creative` account on the custom domain `nikhilkunnath.online`, and `non-creative.github.io` redirects there; the repo's About section links this address. `/nutriscan/` no longer loads. Browser data belongs to `nikhilkunnath.online`, so it survives repo renames and folder moves; a move only means re-adding the home-screen app. If you lock the AI proxy to one site, set `MORSEL_ALLOWED_ORIGIN=https://nikhilkunnath.online` (an origin has no path).
 - **Copy for chats:** `~/Downloads/Workspace/Nutriscan/Morsel` (plus the latest `Morsel-v*.zip`) mirrors the repo for handover. After a change, update both, then publish:
   ```bash
   cd ~/Downloads/Projects/Nutriscan/nutriscan.github.io
   bash tests/run_all.sh && git add -A && git commit -m "Describe the change" && git push
   ```
 - The repo publishes everything, including `tests/` and `supabase/`. Neither holds secrets.
-- Other apps published from the `non-creative` account share the website `non-creative.github.io` with Morsel. See the next section for why that is safe on Morsel's side.
+- Other apps published from the `non-creative` account share the website `nikhilkunnath.online` with Morsel (Qorvexa is at `/qorvexa/`). See the next section for why that is safe on Morsel's side.
 
 ## Sync: shared with Qorvexa's Supabase project (11 Dec 2026)
 
@@ -27,7 +27,7 @@ The Supabase free plan allows two projects and both are in use, so Morsel's sync
 - `isMorselTableName()` (`core.js`) allows only `morsel_*` and `nutriscan_*` table names. `hasSupabaseConfig()` is false for anything else, so no sync request is ever made to another app's table, even if the saved setting is tampered with. Settings refuses such names, and the two table names must differ.
 - `useCurrentTableNamesForNewProject()` (`ui.js`): when the project URL changes, the old `nutriscan_logs` / `nutriscan_foods` names switch to `morsel_logs` / `morsel_foods`.
 - Shared website: `boot.js` only unregisters a stale worker in Morsel's own scope, and `sw.js` only deletes caches named `morsel-*` or `nutriscan-*` (cache now `morsel-shell-v3`). Before this, Morsel unregistered every other service worker on the site and deleted every other cache, Qorvexa's included.
-- **Open on Qorvexa's side (not changed here):** Qorvexa's service worker deletes every cache except its own (`qorvexa-v3`) when it updates. If both apps are on the same website, that clears Morsel's offline copy until Morsel is next opened online. No data is lost. The fix in Qorvexa is to delete only caches starting with `qorvexa-`.
+- **Qorvexa's side (fixed 11 Dec 2026):** Qorvexa's old in-page service worker never actually registered (browsers refuse `blob:` workers), so it never deleted Morsel's caches. Qorvexa now ships a real `sw.js` (cache `qorvexa-shell-v1`) that only deletes caches starting with `qorvexa-`. Checked with both apps served from one local site: each keeps its own offline copy and opens offline after the other has run.
 - `tests/e2e_shared_project.py` covers all of this with a fake second app on the same site. Against the previous version it fails 7 of 14 checks.
 
 **Old NutriScan cloud data (11 Dec 2026):** the old NutriScan Supabase project's backup (`db_cluster-07-11-2026`, 7 Nov 2026) held 155 foods and 566 diary entries (24 Jun to 7 Nov 2026), in tables whose columns match Morsel's exactly. `NutriScan data import 2026-11-07.sql` (in `~/Downloads/Workspace/Nutriscan`, deliberately **not** in the public repo, because it is personal data) inserts them into `morsel_foods` / `morsel_logs` with `ON CONFLICT DO NOTHING`. It was rehearsed on Postgres 16 next to a copy of Qorvexa's `gym_data`: rows identical to the backup, safe to run twice, `gym_data` untouched, an existing row with the same id is kept. A browser check with that data confirmed a pull brings in all 566 entries without duplicates, keeps newer phone entries, and every day's calories match the backup.

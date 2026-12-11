@@ -12,6 +12,7 @@ run "Browser: core flows"      python3 tests/e2e_core.py
 run "Browser: storage and AI"  python3 tests/e2e_storage_ai.py
 run "Browser: barcode lookup"  python3 tests/e2e_barcode.py
 run "Browser: shared project"  python3 tests/e2e_shared_project.py
+run "Browser: sync paging"     python3 tests/e2e_sync_paging.py
 echo
 if [ $fail -eq 0 ]; then echo "All test suites passed."; else echo "Some tests failed."; fi
 exit $fail

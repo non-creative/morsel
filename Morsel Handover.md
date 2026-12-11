@@ -4,7 +4,7 @@ Dec 11, 2026 · @Nick
 
 ## Summary
 
-Morsel (formerly NutriScan) is a calorie and macro tracker that installs as a PWA. It is a static site with no build step. Version 3 (7 Dec 2026) adds label reading with Gemini, an AI proxy that keeps the Gemini key off the device, IndexedDB storage, a split into separate CSS and JS files, and an automated test suite in `tests/`. All seven test suites pass.
+Morsel (formerly NutriScan) is a calorie and macro tracker that installs as a PWA. It is a static site with no build step. Version 3 (7 Dec 2026) adds label reading with Gemini, an AI proxy that keeps the Gemini key off the device, IndexedDB storage, a split into separate CSS and JS files, and an automated test suite in `tests/`. All eight test suites pass.
 
 To continue in a new chat, zip and attach the whole `Morsel` folder plus this file, and have Claude run `shasum -a 256 -c checksums.sha256`, then `bash tests/run_all.sh`, before changing anything. A changed checksum means a file was edited after delivery, so say what changed. `README.md` covers running, deploying, AI setup and the file layout.
 
@@ -29,6 +29,10 @@ The Supabase free plan allows two projects and both are in use, so Morsel's sync
 - Shared website: `boot.js` only unregisters a stale worker in Morsel's own scope, and `sw.js` only deletes caches named `morsel-*` or `nutriscan-*` (cache now `morsel-shell-v3`). Before this, Morsel unregistered every other service worker on the site and deleted every other cache, Qorvexa's included.
 - **Open on Qorvexa's side (not changed here):** Qorvexa's service worker deletes every cache except its own (`qorvexa-v3`) when it updates. If both apps are on the same website, that clears Morsel's offline copy until Morsel is next opened online. No data is lost. The fix in Qorvexa is to delete only caches starting with `qorvexa-`.
 - `tests/e2e_shared_project.py` covers all of this with a fake second app on the same site. Against the previous version it fails 7 of 14 checks.
+
+**Old NutriScan cloud data (11 Dec 2026):** the old NutriScan Supabase project's backup (`db_cluster-07-11-2026`, 7 Nov 2026) held 155 foods and 566 diary entries (24 Jun to 7 Nov 2026), in tables whose columns match Morsel's exactly. `NutriScan data import 2026-11-07.sql` (in `~/Downloads/Workspace/Nutriscan`, deliberately **not** in the public repo, because it is personal data) inserts them into `morsel_foods` / `morsel_logs` with `ON CONFLICT DO NOTHING`. It was rehearsed on Postgres 16 next to a copy of Qorvexa's `gym_data`: rows identical to the backup, safe to run twice, `gym_data` untouched, an existing row with the same id is kept. A browser check with that data confirmed a pull brings in all 566 entries without duplicates, keeps newer phone entries, and every day's calories match the backup.
+
+**Pull paging:** `fetchAllRows()` (`sync.js`) reads a table in pages (`order=id.asc&limit=1000&offset=n`) until a page is empty, because Supabase returns at most 1,000 rows per request. Before this, a pull silently stopped at 1,000 diary entries. `tests/e2e_sync_paging.py` covers it with 2,500 made-up entries.
 
 **Setting it up:** in Qorvexa's Supabase project, open the SQL editor and run the SQL shown in Morsel → Settings → Sync (it only creates `morsel_*` tables). In Morsel, enter that project's URL and anon key, keep the table names `morsel_logs` and `morsel_foods`, then Save and Test. Import your downloaded backup in Settings → Import & export; the next sync uploads it.
 
@@ -60,7 +64,7 @@ The Supabase free plan allows two projects and both are in use, so Morsel's sync
 - **AI proxy:** new Settings → AI section (own key or proxy, Save, Test). The meal planner uses whichever is set up.
 - **IndexedDB:** the diary is no longer limited by `localStorage`. Tested with a 7.4 MB diary, which the previous version refused as "storage full".
 - **Split files:** `index.html` went from 6,458 lines to 848, with 1,008 lines of CSS, 13 app scripts of 131 to 646 lines, `boot.js` and `config.js`. A script checked that every line of code landed in exactly one file.
-- **Tests in the project:** `tests/run_all.sh` runs seven suites.
+- **Tests in the project:** `tests/run_all.sh` runs eight suites.
 - **Version 2 (earlier the same day):** rename, flat icon and manifest, setup SQL no longer drops tables, full backups, quote-safe `esc()`, storage-full message, service worker fixes, ZXing loaded on demand.
 
 ## Verification routine
@@ -76,6 +80,7 @@ Run `bash tests/run_all.sh` (needs Node 18+, Python 3, `pip install playwright` 
 | `e2e_storage_ai.py` | 32/32 |
 | `e2e_barcode.py` | 5/5 |
 | `e2e_shared_project.py` | 14/14 |
+| `e2e_sync_paging.py` | 5/5 |
 
 For any UI change, also look at `tests/screenshots/` in light and dark. Browser tests that fake an API must use `service_workers='block'`, because Playwright cannot intercept requests that go through a service worker. Test barcodes need a valid check digit. For large edits, use exact-string replacements with assertions and keep the last delivered folder as the restore point.
 

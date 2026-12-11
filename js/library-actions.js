@@ -97,13 +97,7 @@ async function pushLibraryRows(cfg) {
 
 // ── FOODS (library): pull remote rows, merging with local (remote wins on newer updated_at) ──
 async function pullLibraryRows(cfg) {
-  var res = await fetch(supabaseRestUrl(cfg, cfg.foodsTable, '?select=*&order=name.asc'), {
-    headers: supabaseHeaders(cfg)
-  });
-  if (res.status === 404) throw new Error('Table "' + cfg.foodsTable + '" not found — create it first');
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  var remote = await res.json();
-  if (!Array.isArray(remote)) throw new Error('Invalid response');
+  var remote = await fetchAllRows(cfg, cfg.foodsTable);
 
   var local = getLibrary();
   var merged = {};

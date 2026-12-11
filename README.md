@@ -102,6 +102,7 @@ bash tests/run_all.sh
 | `e2e_core.py` | Upgrade from NutriScan data, adding food, backups, offline loading, escaping, screenshots |
 | `e2e_storage_ai.py` | IndexedDB (including a diary bigger than `localStorage` allows), label reading, AI proxy |
 | `e2e_barcode.py` | Barcode lookup in the browser |
+| `e2e_sync_paging.py` | Sync pulls whole tables past Supabase's 1,000-row limit, without duplicates |
 | `e2e_shared_project.py` | Sharing a Supabase project and a website with another app: own tables, function, service worker and caches only |
 
 Browser tests block the internet and answer every outside service with fake responses, so they run offline and never use real API quota. Screenshots go to `tests/screenshots/`.

@@ -98,14 +98,28 @@ async function pushDeletedLogRows(cfg) {
 }
 
 // ── LOGS: pull remote rows not already present locally (additive merge — never overwrites local edits) ──
+// Supabase returns at most 1,000 rows per request (often less), so read a
+// table page by page, in a stable order, until a page comes back empty.
+async function fetchAllRows(cfg, table) {
+  var all = [];
+  var pageSize = 1000;
+  for (var page = 0; page < 1000; page++) {
+    var res = await fetch(supabaseRestUrl(cfg, table,
+      '?select=*&order=id.asc&limit=' + pageSize + '&offset=' + all.length), {
+      headers: supabaseHeaders(cfg)
+    });
+    if (res.status === 404) throw new Error('Table "' + table + '" not found — create it first');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    var rows = await res.json();
+    if (!Array.isArray(rows)) throw new Error('Invalid response');
+    if (!rows.length) break;
+    all = all.concat(rows);
+  }
+  return all;
+}
+
 async function pullLogRows(cfg) {
-  var res = await fetch(supabaseRestUrl(cfg, cfg.logsTable, '?select=*'), {
-    headers: supabaseHeaders(cfg)
-  });
-  if (res.status === 404) throw new Error('Table "' + cfg.logsTable + '" not found — create it first');
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  var remote = await res.json();
-  if (!Array.isArray(remote)) throw new Error('Invalid response');
+  var remote = await fetchAllRows(cfg, cfg.logsTable);
 
   var s = getState();
   if (!s.days) s.days = {};

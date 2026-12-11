@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs><mask id="b"><rect width="1024" height="1024" fill="#fff"/><g fill="#000"><circle cx="803.8" cy="375.9" r="104"/><circle cx="648.1" cy="220.2" r="104"/></g></mask></defs>
+<rect width="1024" height="1024" fill="#1a6cf5"/>
+<circle cx="512.0" cy="512.0" r="290" fill="#fff" mask="url(#b)"/>
+</svg>

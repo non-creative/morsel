@@ -1,31 +1,53 @@
-// NutriScan service worker — offline app-shell caching.
+// Morsel service worker — offline app-shell caching.
 //
 // Must be hosted as a real file in the same folder as index.html (never
-// loaded via a blob: URL). Blob URLs are tied to the document session
-// that created them and don't survive an app restart — registering a
-// service worker that way caused a corrupted-render bug on iOS PWA in
-// an earlier version of this app. A normal, network-fetchable script
-// URL is the standard, well-supported approach and doesn't have that
-// failure mode.
+// loaded via a blob: URL). A blob-URL worker caused a corrupted-render bug
+// in the iOS home-screen app in an earlier version.
 //
 // Strategy:
-//  - Navigation requests (loading the app itself): network first, so
-//    you always get the latest version when online. Falls back to the
-//    cached shell when offline. The cache is refreshed after every
-//    successful online load.
-//  - Fonts / the ZXing barcode library: cache first, with a background
-//    refetch to keep the cache from ever going too stale.
-//  - Everything else (Supabase, OpenFoodFacts, Gemini) is left alone —
-//    those need a live network response and shouldn't be cached.
+//  - The app itself (index.html, js/, css/): network first, so you always
+//    get the latest version online; falls back to the cache offline. Each
+//    successful online load refreshes the cache. Scripts and styles are
+//    revalidated with the server so they never lag behind the HTML.
+//  - Icons, manifest, fonts and the ZXing barcode library: cache first,
+//    refreshed in the background. These are precached on install, so the
+//    scanner also works offline on a fresh install.
+//  - Everything else (Supabase, Open Food Facts, USDA, Gemini) is left
+//    alone: those need a live response and must never be cached.
+//
+// Bump CACHE_NAME only when this file's caching behaviour changes.
 
-var CACHE_NAME = 'nutriscan-shell-v2';
+var CACHE_NAME = 'morsel-shell-v3';
 var SHELL_URL  = './index.html';
+var ZXING_URL  = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.20.0/umd/index.min.js';
+var APP_FILES  = [
+  './css/app.css',
+  './js/boot.js', './js/config.js', './js/core.js', './js/today.js', './js/calculators.js',
+  './js/scanner.js', './js/barcode-lookup.js', './js/scan-form.js', './js/sync.js', './js/ui.js',
+  './js/library.js', './js/ai.js', './js/meal-plan.js', './js/library-actions.js', './js/app.js'
+];
+var PRECACHE   = APP_FILES.concat([
+  SHELL_URL,
+  './manifest.webmanifest',
+  './icons/icon.svg',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/apple-touch-icon.png',
+  './icons/favicon-32.png'
+]);
 
 self.addEventListener('install', function(event) {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then(function(cache) {
-      return cache.add(SHELL_URL).catch(function() {});
+      // Each file on its own: one missing file must not abort the install.
+      var local = PRECACHE.map(function(url) {
+        return cache.add(new Request(url, { cache: 'no-cache' })).catch(function() {});
+      });
+      var zxing = fetch(ZXING_URL, { mode: 'no-cors' }).then(function(res) {
+        return cache.put(ZXING_URL, res);
+      }).catch(function() {});
+      return Promise.all(local.concat([zxing]));
     })
   );
 });
@@ -33,16 +55,29 @@ self.addEventListener('install', function(event) {
 self.addEventListener('activate', function(event) {
   event.waitUntil(
     caches.keys().then(function(keys) {
-      return Promise.all(
-        keys.map(function(key) {
-          if (key !== CACHE_NAME) return caches.delete(key);
-        })
-      );
+      // Only Morsel's own old caches (and NutriScan's). Other apps on the
+      // same site, such as Qorvexa, keep theirs.
+      return Promise.all(keys.map(function(key) {
+        if (key !== CACHE_NAME && /^(morsel|nutriscan)-/.test(key)) return caches.delete(key);
+      }));
     }).then(function() {
       return self.clients.claim();
     })
   );
 });
+
+function isAppCode(url) {
+  return url.origin === self.location.origin && /\/(js|css)\/[^/]+\.(js|css)$/.test(url.pathname);
+}
+
+function isStaticAsset(url) {
+  if (url.origin === self.location.origin) {
+    return /\/icons\/|\.webmanifest$/.test(url.pathname);
+  }
+  return url.hostname === 'fonts.googleapis.com' ||
+         url.hostname === 'fonts.gstatic.com' ||
+         url.href === ZXING_URL;
+}
 
 self.addEventListener('fetch', function(event) {
   var req = event.request;
@@ -52,8 +87,10 @@ self.addEventListener('fetch', function(event) {
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req).then(function(res) {
-        var copy = res.clone();
-        caches.open(CACHE_NAME).then(function(cache) { cache.put(SHELL_URL, copy); });
+        if (res && res.ok) {
+          var copy = res.clone();
+          caches.open(CACHE_NAME).then(function(cache) { cache.put(SHELL_URL, copy); });
+        }
         return res;
       }).catch(function() {
         return caches.match(SHELL_URL).then(function(cached) {
@@ -64,21 +101,40 @@ self.addEventListener('fetch', function(event) {
     return;
   }
 
-  // Fonts + ZXing library — cache first, refresh in the background
-  var url = req.url;
-  var isStaticAsset =
-    url.indexOf('fonts.googleapis.com') !== -1 ||
-    url.indexOf('fonts.gstatic.com')    !== -1 ||
-    url.indexOf('jsdelivr.net')         !== -1;
+  var url = new URL(req.url);
 
-  if (isStaticAsset) {
+  // App code — network first (revalidated), cache fallback
+  if (isAppCode(url)) {
     event.respondWith(
-      caches.match(req).then(function(cached) {
-        var fetchPromise = fetch(req).then(function(res) {
-          caches.open(CACHE_NAME).then(function(cache) { cache.put(req, res.clone()); });
+      fetch(req, { cache: 'no-cache' }).then(function(res) {
+        if (res && res.ok) {
+          var copy = res.clone();
+          caches.open(CACHE_NAME).then(function(cache) { cache.put(req, copy); });
+        }
+        return res;
+      }).catch(function() {
+        return caches.match(req, { ignoreSearch: true });
+      })
+    );
+    return;
+  }
+
+  // Static assets — cache first, refresh in the background
+  if (isStaticAsset(url)) {
+    event.respondWith(
+      caches.match(req, { ignoreVary: true }).then(function(cached) {
+        var network = fetch(req).then(function(res) {
+          if (res && (res.ok || res.type === 'opaque')) {
+            var copy = res.clone();
+            caches.open(CACHE_NAME).then(function(cache) { cache.put(req, copy); });
+          }
           return res;
         }).catch(function() { return cached; });
-        return cached || fetchPromise;
+        if (cached) {
+          event.waitUntil(network.catch(function() {}));
+          return cached;
+        }
+        return network;
       })
     );
   }
